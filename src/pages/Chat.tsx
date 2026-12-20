@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useMockData, HealthData } from "@/components/MockDataProvider";
 import { cn } from "@/lib/utils";
+import { describeVitals } from "@/lib/vitals-context";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Header } from "@/components/ui/header";
@@ -46,11 +47,7 @@ const getRecentContext = (messages: Message[], sensorData: HealthData[]) => {
   const currentReadings =
     sensorData.length > 0 ? sensorData[sensorData.length - 1] : null;
   const sensorContext = currentReadings
-    ? `Current vital signs:
-     - Heart Rate: ${currentReadings.BPM} BPM
-     - Blood Oxygen (SpO2): ${currentReadings.SPO2}%
-     - Body Temperature: ${currentReadings.Temp}°C
-     - Blood Pressure: ${currentReadings.Pressure} mmHg`
+    ? `Current vital signs:\n${describeVitals(currentReadings)}`
     : "";
 
   return [

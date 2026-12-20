@@ -58,4 +58,13 @@ describe("Chat page", () => {
     expect(body.model).toBe("openai/gpt-oss-20b");
     expect(await screen.findByText("Your vitals look steady.")).toBeInTheDocument();
   });
+
+  it("tells the model the BMP180 reading is ambient pressure in hPa, not blood pressure", async () => {
+    const { body } = await ask("Is my pressure okay?");
+    const systemPrompt: string = body.messages[0].content;
+
+    expect(systemPrompt).toContain("1009.5 hPa");
+    expect(systemPrompt).not.toContain("Blood Pressure");
+    expect(systemPrompt).not.toContain("mmHg");
+  });
 });
