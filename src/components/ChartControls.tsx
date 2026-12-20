@@ -72,6 +72,8 @@ const ChartControls: React.FC<ChartControlsProps> = ({
     backupInterval,
     setBackupInterval,
     lastBackupTime,
+    isDemo,
+    setStatus,
   } = useMockData();
 
   const isMobile = useIsMobile();
@@ -120,18 +122,6 @@ const ChartControls: React.FC<ChartControlsProps> = ({
   // Get the latest alert if any
   const latestAlert = data.length > 0 ? data[data.length - 1].fallalert : null;
   const currentStatus = data.length > 0 ? data[data.length - 1].STATUS : "1";
-
-  const handleStatusChange = (value: string) => {
-    if (value) {
-      fetch("https://major-project-1d78c-default-rtdb.firebaseio.com/.json", {
-        method: "PATCH",
-        body: JSON.stringify({ STATUS: value }),
-        headers: {
-          "Content-Type": "application/json",
-        },
-      });
-    }
-  };
 
   return (
     <div className="w-full p-4 space-y-4 bg-background border rounded-lg shadow-sm">
@@ -183,6 +173,7 @@ const ChartControls: React.FC<ChartControlsProps> = ({
                   });
                 }}
                 id="backup-mode"
+                disabled={isDemo}
               />
               <Label htmlFor="backup-mode" className="text-sm font-medium">
                 Enable Backup
@@ -220,7 +211,7 @@ const ChartControls: React.FC<ChartControlsProps> = ({
         <ToggleGroup
           type="single"
           value={currentStatus}
-          onValueChange={handleStatusChange}
+          onValueChange={setStatus}
           className="flex gap-2"
         >
           {STATUS_OPTIONS.map((option) => (

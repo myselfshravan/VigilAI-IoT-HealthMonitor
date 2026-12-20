@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { MockDataProvider } from "@/components/MockDataProvider";
 import heartbeatGif from "@/assets/heartbeat.gif";
 import StreamingChart from "@/components/StreamingChart";
 import ChartControls from "@/components/ChartControls";
@@ -170,9 +169,7 @@ const Index = () => {
       />
 
       <main className="flex-1 p-4 max-w-6xl mx-auto w-full space-y-6">
-        <MockDataProvider>
-          <MonitoringDashboard />
-        </MockDataProvider>
+        <MonitoringDashboard />
       </main>
 
       <footer className="bg-card p-4 text-center text-sm text-muted-foreground border-t">

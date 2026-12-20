@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "@/App";
 import { firebaseDatabase, rtdb } from "./firebase-mock";
@@ -31,5 +31,20 @@ describe("App on the live Firebase path", () => {
     expect(await screen.findByText("72 bpm")).toBeInTheDocument();
     expect(screen.getByText("98.0%")).toBeInTheDocument();
     expect(firebaseDatabase.onValue).toHaveBeenCalled();
+    expect(screen.queryByText("DEMO · simulated vitals")).not.toBeInTheDocument();
+  });
+
+  it("sends the sensor-mode switch to the database with a PATCH", () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Temp" }));
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toMatch(/^https:\/\/[\w-]+\.firebaseio\.com\/\.json$/);
+    expect(init).toMatchObject({ method: "PATCH", body: JSON.stringify({ STATUS: "2" }) });
+    vi.unstubAllGlobals();
   });
 });

@@ -23,6 +23,8 @@ import {
   addDoc,
   Timestamp,
 } from "firebase/firestore";
+import { isDemoMode } from "@/lib/demo-mode";
+import { simulateReading } from "@/lib/vitals-simulator";
 
 // Define the Firebase data structure
 interface FirebaseData {
@@ -111,6 +113,8 @@ interface MockDataContextType {
   backupInterval: number;
   setBackupInterval: (interval: number) => void;
   lastBackupTime: number | null;
+  isDemo: boolean;
+  setStatus: (value: string) => void;
 }
 
 const MockDataContext = createContext<MockDataContextType | undefined>(
@@ -164,21 +168,48 @@ export const MockDataProvider: React.FC<MockDataProviderProps> = ({
       >
     >("BPM");
 
+  // Demo mode (?demo or VITE_DEMO_MODE=true) is decided once, on mount.
+  // It streams simulated vitals and never reads or writes Firebase.
+  const [isDemo] = useState(() =>
+    isDemoMode(window.location.search, import.meta.env)
+  );
+  const [demoStatus, setDemoStatus] = useState("1");
+  const demoTickRef = useRef(0);
+
   useEffect(() => {
     if (!isStreaming) return;
 
-    const dataRef = ref(database, "/");
-
-    const handleData = (snapshot: DataSnapshot) => {
+    // Keeps the newest `dataPoints` readings.
+    const appendReading = (reading: HealthData) => {
       setData((currentData) => {
         const newData =
           currentData.length >= dataPoints
             ? [...currentData.slice(1)]
             : [...currentData];
 
-        newData.push(createHealthData(snapshot));
+        newData.push(reading);
         return newData;
       });
+    };
+
+    if (isDemo) {
+      // The first reading is immediate, like onValue's initial snapshot.
+      const appendSimulatedReading = () =>
+        appendReading({
+          ...simulateReading(demoTickRef.current++, demoStatus),
+          timestamp: Date.now(),
+          id: crypto.randomUUID(),
+        });
+      appendSimulatedReading();
+      const timer = setInterval(appendSimulatedReading, updateInterval);
+
+      return () => clearInterval(timer);
+    }
+
+    const dataRef = ref(database, "/");
+
+    const handleData = (snapshot: DataSnapshot) => {
+      appendReading(createHealthData(snapshot));
     };
 
     onValue(dataRef, handleData);
@@ -186,7 +217,7 @@ export const MockDataProvider: React.FC<MockDataProviderProps> = ({
     return () => {
       off(dataRef, "value", handleData);
     };
-  }, [isStreaming, updateInterval, dataPoints]);
+  }, [isDemo, demoStatus, isStreaming, updateInterval, dataPoints]);
 
   const toggleStreaming = () => {
     setIsStreaming((prev) => !prev);
@@ -194,6 +225,23 @@ export const MockDataProvider: React.FC<MockDataProviderProps> = ({
 
   const toggleBackup = () => {
     setBackupEnabled((prev) => !prev);
+  };
+
+  // Switches the device's sensor mode. Live: PATCH STATUS on the RTDB root,
+  // which the device reads. Demo: local only; the simulator echoes it.
+  const setStatus = (value: string) => {
+    if (!value) return;
+    if (isDemo) {
+      setDemoStatus(value);
+      return;
+    }
+    fetch(`${firebaseConfig.databaseURL}/.json`, {
+      method: "PATCH",
+      body: JSON.stringify({ STATUS: value }),
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
   };
 
   // Function to backup data to Firestore
@@ -290,7 +338,8 @@ export const MockDataProvider: React.FC<MockDataProviderProps> = ({
 
   // Effect for managing backup state
   useEffect(() => {
-    if (!backupEnabled) {
+    // Simulated vitals are never written to Firestore.
+    if (!backupEnabled || isDemo) {
       console.log("Backup disabled");
       if (backupTimeoutRef.current) {
         clearTimeout(backupTimeoutRef.current);
@@ -338,7 +387,7 @@ export const MockDataProvider: React.FC<MockDataProviderProps> = ({
         clearTimeout(backupTimeoutRef.current);
       }
     };
-  }, [backupEnabled, backupInterval, data, backupToFirestore]);
+  }, [backupEnabled, backupInterval, data, backupToFirestore, isDemo]);
 
   // Keep the ref updated with latest data
   useEffect(() => {
@@ -369,6 +418,8 @@ export const MockDataProvider: React.FC<MockDataProviderProps> = ({
     backupInterval,
     setBackupInterval,
     lastBackupTime,
+    isDemo,
+    setStatus,
   };
 
   return (
@@ -386,3 +437,7 @@ export const useMockData = () => {
   }
   return context;
 };
+
+// Safe anywhere: false outside a MockDataProvider.
+// eslint-disable-next-line react-refresh/only-export-components
+export const useIsDemo = () => useContext(MockDataContext)?.isDemo ?? false;
