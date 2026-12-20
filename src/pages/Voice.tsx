@@ -6,6 +6,7 @@ import {
   useLayoutEffect,
 } from "react";
 import { useMockData } from "@/components/MockDataProvider";
+import { describeVitals } from "@/lib/vitals-context";
 import { Link } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import {
@@ -276,11 +277,7 @@ export default function Voice() {
           const currentReadings =
             sensorData.length > 0 ? sensorData[sensorData.length - 1] : null;
           const sensorContext = currentReadings
-            ? `Current vital signs of the user: 
-            - Heart Rate: ${currentReadings.BPM} BPM
-            - Blood Oxygen (SpO2): ${currentReadings.SPO2}%
-            - Body Temperature: ${currentReadings.Temp}°C
-            - Blood Pressure: ${currentReadings.Pressure} mmHg`
+            ? `Current vital signs of the user:\n${describeVitals(currentReadings)}`
             : "";
           const llmResponse = await fetch(
             "https://api.groq.com/openai/v1/chat/completions",

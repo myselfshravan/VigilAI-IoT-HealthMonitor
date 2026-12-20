@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Home, Info, MessageSquare, Mic } from "lucide-react";
+import { useIsDemo } from "@/components/MockDataProvider";
 
 interface HeaderProps {
   title: string;
@@ -9,12 +10,21 @@ interface HeaderProps {
 }
 
 export function Header({ title, subtitle, showNav = true }: HeaderProps) {
+  const isDemo = useIsDemo();
+
   return (
     <header className="bg-primary text-primary-foreground p-4 shadow-md sticky top-0 z-50">
       <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         {/* Brand Section */}
         <div>
-          <h1 className="text-lg font-bold">{title}</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg font-bold">{title}</h1>
+            {isDemo && (
+              <span className="rounded-full bg-amber-300 px-2.5 py-0.5 text-xs font-semibold text-amber-950">
+                DEMO · simulated vitals
+              </span>
+            )}
+          </div>
           {subtitle && <p className="text-sm opacity-80">{subtitle}</p>}
         </div>
 
