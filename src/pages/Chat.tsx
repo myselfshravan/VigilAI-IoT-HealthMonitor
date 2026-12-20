@@ -133,7 +133,7 @@ export default function Chat() {
             Authorization: `Bearer ${import.meta.env.VITE_GROQ_API_KEY}`,
           },
           body: JSON.stringify({
-            model: "llama-3.1-8b-instant",
+            model: "openai/gpt-oss-20b",
             messages: [
               ...getRecentContext(messages, sensorData),
               { role: "user", content: userMessage.content },
