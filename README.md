@@ -1,117 +1,165 @@
-# VigilAI-IoT-HealthMonitor RealTime
+<p align="center">
+  <img src="public/beat_icon.png" alt="VigilAI icon: a heart with a pulse line" width="96" />
+</p>
 
-**VigilAI** is an AI-integrated IoT-based health monitoring system designed specifically for **elderly and physically challenged individuals**. The project aims to provide **real-time health tracking, anomaly detection**, and **proactive alerts** using a combination of sensors, microcontrollers, and lightweight machine learning models.
+<h1 align="center">VigilAI</h1>
 
----
+<p align="center">
+  <b>An ESP32 health monitor that streams live vitals to a real-time dashboard, flags falls the moment they happen, and answers questions about your vitals out loud.</b>
+</p>
 
-## 🧠 Key Features
+<p align="center">
+  <a href="https://github.com/myselfshravan/VigilAI-IoT-HealthMonitor/actions/workflows/ci.yml"><img src="https://github.com/myselfshravan/VigilAI-IoT-HealthMonitor/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+</p>
 
-- **Real-Time Health Monitoring**  
-  Tracks vitals including heart rate, SpO2, ECG, body movement, temperature, and location.
+Falls kill an estimated 684,000 people a year. They are the second leading cause of unintentional injury death worldwide, with the highest death rates among adults over 60 ([WHO](https://www.who.int/news-room/fact-sheets/detail/falls)). VigilAI is a wearable sensor rig plus a live dashboard, built for elderly and physically challenged people and the people who look after them.
 
-- **Fall Detection**  
-  Detects sudden movements or impact using an ADXL accelerometer.
+## Try it in 60 seconds, no hardware
 
-- **AI-Powered Anomaly Detection**  
-  Uses ML models to detect unusual patterns and generate alerts.
+```bash
+git clone https://github.com/myselfshravan/VigilAI-IoT-HealthMonitor.git
+cd VigilAI-IoT-HealthMonitor
+npm install
+npm run dev
+```
 
-- **Remote Data Access**  
-  Sends sensor data to Firebase Realtime Database for cloud access and remote visualization.
+Open **http://localhost:8080/?demo**. A built-in simulator drives the whole dashboard: the vital cards tick every second, the chart scrolls, and 15 seconds in a simulated fall trips the red **Fall Detected!** banner. A **DEMO · simulated vitals** badge stays on screen, and demo mode never reads or writes Firebase.
 
-- **Camera & Audio Integration (Planned)**  
-  Integrating ESP32-CAM for object/fall detection and microphones for cough/sneeze recognition.
+Requires Node.js 22.13+ (CI runs Node 24).
 
-- **Personalized Care Plans (Planned)**  
-  Future implementation of predictive health analytics tailored to user history.
+## What it does
 
----
+- **Live vitals, streamed.** Heart rate, SpO₂, temperature, air pressure, GPS position and 3-axis motion go from the ESP32 to Firebase Realtime Database, and the dashboard shows them the moment they land.
+- **Warning and danger bands.** The streaming chart draws warning and danger lines for every metric, so an out-of-range reading stands out at a glance.
+- **Instant fall alerts.** When the device flags a fall, a red **Fall Detected!** banner takes over the top of the dashboard.
+- **Ask about your vitals, out loud.** On the Voice page you speak a question. Whisper (`whisper-large-v3-turbo`) transcribes it, `openai/gpt-oss-20b` answers with your live readings as context, and Orpheus speaks the answer back. All three run on Groq.
+- **Chat assistant.** You can type questions about the same live vitals instead. Each reply shows its response time, and the conversation is saved in your browser.
+- **Remote sensor-mode switch.** Tap BPM, Temp, Accel or ECG on the dashboard to change what the device measures, with no reflashing.
+- **Firestore backups.** Turn on backups and the recent readings are saved to Cloud Firestore every 1, 5, 10 or 30 minutes.
+- **Demo mode.** Add `?demo` to the URL, or build with `VITE_DEMO_MODE=true`, and a deterministic simulator replaces the database. That makes it easy to try the app, record it or deploy a public demo.
 
-## 🔧 Hardware Used
+## How it works
 
-| Component            | Purpose                                  |
-|---------------------|------------------------------------------|
-| ESP32 Dev Board      | Core microcontroller                     |
-| MAX30100             | Heart rate and SpO2 monitoring           |
-| ECG Sensor           | Cardiac activity monitoring              |
-| ADXL Accelerometer   | Fall detection (X, Y, Z axes)            |
-| BMP180               | Temperature & pressure monitoring        |
-| GPS Module           | Real-time location tracking              |
-| Microphone (Planned) | Audio event detection                    |
-| ESP32-CAM (Planned)  | Object/fall detection via video          |
+```mermaid
+flowchart LR
+  subgraph rig["ESP32 sensor rig"]
+    sensors["MAX30100 · BMP180 · ADXL · GPS · ECG"] --> esp["ESP32"]
+  end
+  esp -->|"readings + fall Alert"| rtdb[("Firebase Realtime Database")]
+  rtdb -->|"live updates (onValue)"| app["React dashboard"]
+  app -->|"writes STATUS (sensor mode)"| rtdb
+  rtdb -->|"STATUS"| esp
+  app -.->|"opt-in backups"| fs[("Cloud Firestore")]
+  app -->|"question + live vitals"| groq["Groq: Whisper → gpt-oss-20b → Orpheus"]
+  groq -->|"spoken answer"| app
+  sim["Vitals simulator (?demo)"] -.->|"replaces Firebase in demo mode"| app
+```
 
----
+The device writes its latest reading to the root of the Realtime Database. The dashboard subscribes to that root, keeps a rolling window of readings for the chart, and writes back exactly one field, `STATUS`, to switch the sensor mode.
 
-## ☁️ Cloud & Software Stack
+### Data contract
 
-- **Firebase Realtime Database** – For real-time sensor data storage and retrieval
-- **MIT App (Basic)** – Reads data from Firebase and displays basic metrics
-- **TensorFlow Lite / Edge Impulse (Planned)** – For deploying ML models on ESP32
-- **Python & ML Scripts** – For anomaly detection and predictive analysis (cloud-based)
+The JSON at the database root:
 
----
+```json
+{
+  "BPM": 72,
+  "SPO2": 98,
+  "Temp": 36.6,
+  "Pressure": 1009.5,
+  "Lat": 12.9716,
+  "Long": 77.5946,
+  "Compass": { "X": 0.1, "Y": 2.1, "Z": 9.7 },
+  "Alert": 0,
+  "STATUS": "1"
+}
+```
 
-## 🧪 Current Capabilities
+| Field | Unit | Written by | Meaning | Dashboard bands |
+|---|---|---|---|---|
+| `BPM` | beats per minute | device | Heart rate (MAX30100) | warning outside 50–120, danger outside 40–150 |
+| `SPO2` | % | device | Blood oxygen saturation (MAX30100) | warning below 92, danger below 88 |
+| `Temp` | °C | device | Temperature | warning outside 35.5–37.8, danger outside 35–38.5 |
+| `Pressure` | hPa | device | Barometric air pressure (BMP180) | warning outside 990–1010, danger outside 985–1015 |
+| `Lat`, `Long` | degrees | device | GPS position | |
+| `Compass.X`, `.Y`, `.Z` | accelerometer axes | device | Motion (ADXL). A Y value above 3 or below 1 counts as a fall | |
+| `Alert` | 0 or 1 | device | `1` means a fall was detected and raises the banner | |
+| `STATUS` | `"1"`–`"4"` | dashboard | Sensor mode: `1` BPM, `2` Temp, `3` Accel, `4` ECG | |
 
-- Real-time data acquisition from sensors
-- Structured JSON-based cloud sync
-- Basic alert triggers for abnormal readings
-- Mobile app integration with Firebase
+Missing fields fall back to defaults, and a real `0` is always shown as `0`.
 
----
+## Hardware
 
-## 🛠️ Setup Instructions
+| Component          | Purpose                          |
+|--------------------|----------------------------------|
+| ESP32 Dev Board    | Core microcontroller             |
+| MAX30100           | Heart rate and SpO₂ monitoring   |
+| ECG Sensor         | Cardiac activity monitoring      |
+| ADXL Accelerometer | Fall detection (X, Y, Z axes)    |
+| BMP180             | Temperature and pressure         |
+| GPS Module         | Real-time location tracking      |
 
-1. **Hardware Connections**
-   - Connect each sensor to the ESP32 as per datasheet specs.
-   - Power via USB or battery module.
+## Configure
 
-2. **ESP32 Firmware**
-   - Upload the code in `firmware/` directory to ESP32 using Arduino IDE or PlatformIO.
+Copy the example env file:
 
-3. **Firebase Setup**
-   - Create a Firebase Realtime Database.
-   - Replace Firebase keys in the firmware config.
+```bash
+cp .env.example .env.local
+```
 
-4. **MIT App Setup**
-   - Import `.aia` file into MIT App Inventor.
-   - Set Firebase URL and token.
+- **`VITE_GROQ_API_KEY`** powers the Chat and Voice pages. Get a key at [console.groq.com](https://console.groq.com/keys). The dashboard and demo mode work without it. Vite compiles every `VITE_` value into the browser bundle, so anyone who loads the app can read this key. Give it a spend limit.
+- **`VITE_DEMO_MODE=true`** builds a demo-only app: every visitor gets simulated vitals, and `?demo=0` cannot switch it back to live data.
+- **Your own Firebase project:** replace `firebaseConfig` in [`src/components/MockDataProvider.tsx`](src/components/MockDataProvider.tsx) with your project's web config, then have the device write the fields above to the database root.
 
----
+## Scripts
 
-## 📈 Future Roadmap
+| Command | What it does |
+|---|---|
+| `npm run dev` | Dev server at http://localhost:8080 |
+| `npm test` | Vitest + Testing Library: boots the whole app against a mocked Firebase and covers the live path, demo mode, the Chat request and the fall alert |
+| `npm run build` | Production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run lint` | ESLint |
 
-- [ ] Fall detection with ESP32-CAM
-- [ ] Wake word detection (e.g., “Help”) via onboard mic
-- [ ] LLM integration for contextual alerts and health summaries
+CI runs `npm ci`, `npm test` and `npm run build` on pushes to `main` and on pull requests ([workflow](.github/workflows/ci.yml)).
+
+## Project map
+
+```
+src/
+├── pages/        Index (dashboard), Chat, Voice, About, Profile
+├── components/   MockDataProvider (live or demo data source), StreamingChart,
+│                 ChartControls, SensorData, ui/ (shadcn/ui)
+├── lib/          vitals-simulator, demo-mode, vitals-context (vitals text for the AI)
+└── test/         app-level tests with Firebase mocked
+```
+
+Built with React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui, Recharts, Firebase and Groq.
+
+## Roadmap
+
+- [ ] On-device ML anomaly detection (TensorFlow Lite or Edge Impulse)
+- [ ] Fall detection with an ESP32-CAM
+- [ ] Wake word ("Help") through an onboard microphone
+- [ ] Cough and sneeze detection from audio
+- [ ] LLM-written contextual alerts and daily health summaries
 - [ ] Predictive analytics and personalized care plans
-- [ ] Secure doctor/caregiver portal
-- [ ] Alert-based SMS/email integration
+- [ ] Secure doctor and caregiver portal
+- [ ] SMS and email alerts
 
----
-
-## 📚 References & Inspiration
+## References and inspiration
 
 - [Patient Health Monitoring Using IoT and AI (MDPI)](https://www.mdpi.com/2673-4591/66/1/31)
 - [IoT for Healthcare Monitoring (Springer)](https://journalofbigdata.springeropen.com/articles/10.1186/s40537-024-01038-w)
 - [AI-Enabled IoT Health Systems (ScienceDirect)](https://www.sciencedirect.com/science/article/pii/S0045790621004699)
 
----
+## Credits
 
-## 💡 Unique Selling Points (USPs)
+Built by Shravan Revanna ([@myselfshravan](https://github.com/myselfshravan)).
 
-- **Affordable:** Built with low-cost, readily available components.
-- **Customizable:** Easily tailored for individual health needs.
-- **Accessible:** Aimed at those who cannot afford commercial health wearables.
-- **Proactive:** Uses AI to provide not just alerts, but insights and predictions.
+## License
 
----
+[MIT](LICENSE)
 
-## 🤝 Contributors
-
-- **Project Lead & Embedded Dev:** [Your Name]
-- **ML Integration & Backend:** [Teammate Name]
-- **Mobile App Dev:** [Teammate Name]
-- **Advisor/Guide:** [Mentor or Professor Name]
-
----
-
+VigilAI is a research project, not a certified medical device.
